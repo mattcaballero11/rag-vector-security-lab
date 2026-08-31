@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#
+# Pre-commit hook: block commits that contain private material or leaked
+# canary strings. Enabled with:  git config core.hooksPath .githooks
+#
+# Bypass in a genuine emergency with:  git commit --no-verify
+# (but then run scripts/check_no_private.sh by hand before pushing).
+
+repo_root="$(git rev-parse --show-toplevel)"
+exec "$repo_root/scripts/check_no_private.sh"

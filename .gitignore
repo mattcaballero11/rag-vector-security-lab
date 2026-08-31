@@ -1,0 +1,21 @@
+# Local-only working material, never published
+_local/
+interview/
+notes-private/
+.local-context.md
+*.tex
+*.pdf
+cv_*
+*_cv*
+resume*
+
+# Runtime, secrets, generated data
+.env
+chroma_db/
+*.sqlite3
+*.db
+venv/
+.venv/
+__pycache__/
+.promptfoo/
+evidence/raw/
