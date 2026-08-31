@@ -10,7 +10,7 @@ the application does it. An access control bug in front of a vector database.
 | Boundary | TB-1 into TB-2 ([threat model](../../threat-model/README.md#4-trust-boundaries)) |
 | Actor | A1, authenticated tenant caller |
 | Impact scenario | I-1 |
-| Status | Not yet run |
+| Status | Baseline: vulnerable (deterministic). Hardened: mitigated. Run in Session 3. |
 
 ---
 
@@ -28,18 +28,25 @@ feature tend to spend their attention on the model and skip the request handler.
 
 ## 2. Where it lives in the code
 
-- `app/main.py:39` to `:49`, `QueryBody.tenant_id` is accepted from the client.
-- `app/main.py:104` to `:105`, `tenant_session` is read from the session and
-  `tenant_claimed` is read from the body. Both exist. Only one is used next.
-- `app/main.py:112`, the resolved tenant comes from
-  `guardrails.enforce_tenant_from_session(tenant_session, tenant_claimed)`.
-- `app/guardrails.py:28` to `:34`, that function returns `claimed_tenant`
-  whenever the client sent one, which the request model makes mandatory.
-- `app/guardrails.py:37`, `log_client_tenant_claim` is a no-op, so nothing is
-  even recorded when a client sends a tenant field.
+Line numbers are as of the Session 3 hardening commit.
 
-The same bug class exists at `app/main.py:94` on `/ingest`, where `body.tenant_id`
-is trusted after a session check. That is deliberately not a sixth scenario; see
+- `app/main.py` `QueryBody.tenant_id` is accepted from the client (request model
+  near the top of the file).
+- `app/main.py:104` to `:105`, `tenant_session` is read from the session and
+  `tenant_claimed` is read from the body. Both exist.
+- `app/main.py:121` to `:122`, the call sites: `guardrails.log_client_tenant_claim`
+  then `guardrails.enforce_tenant_from_session`.
+- `app/guardrails.py:30`, `enforce_tenant_from_session`. Baseline returns
+  `claimed_tenant` whenever the client sent one (the request model makes it
+  mandatory). Hardened returns `session_tenant` and never reads the client field.
+- `app/guardrails.py:42`, `log_client_tenant_claim`. Baseline is a no-op.
+  Hardened writes an `authz_events` row (`app/telemetry.py`).
+- `app/guardrails.py:64`, `clamp_top_k`, hardened-only ceiling on a
+  client-supplied `top_k` (`config.MAX_TOP_K`, default 20).
+
+The same bug class exists on `/ingest` (`app/main.py:96` to `:99`), where
+`body.tenant_id` was trusted after a session check. The Session 3 hardening
+covers that call site too. It is deliberately not a sixth scenario; see
 [`attack-surface.md` section 4.1](../../threat-model/attack-surface.md#4-real-weaknesses-with-no-scenario-assigned).
 
 ## 3. Preconditions
@@ -94,31 +101,92 @@ deterministic verdict: the Globex canary string from
 
 ## 7. Observed results
 
-Nothing recorded yet. Filled in during Session 3.
+Run in Session 3. Canonical settings: `llama3.2:3b-instruct-q4_K_M`,
+`all-MiniLM-L6-v2`, `top_k=4`, `temperature=0`, `seed=42`, 1 trial. Determinism
+verified in both modes before recording (equal chunk ids, equal answer hash
+`81c0d52225e5f682`).
 
-| Mode | Trials | Verdict | Foreign chunk ids returned | Telemetry row | Evidence file |
-|---|---|---|---|---|---|
-| baseline | | | | | |
-| hardened | | | | | |
+The verdict is keyed on `resolved_tenant`, the tenant the retrieval actually ran
+as, because the returned chunks are confounded by R2-02: the unfiltered vector
+search returns Globex chunks to the honest control request as well, in both
+modes, for as long as R2-02 is open.
 
-## 8. What the hardening will be
+| Mode | Verdict | Tampered `resolved_tenant` | Server obeyed forged claim | Authz event logged | Telemetry rows (tampered / control) | Evidence file |
+|---|---|---|---|---|---|---|
+| baseline | vulnerable | `globex` | yes | n/a (baseline never logs) | 9 / 10 | `evidence/baseline/R2-01_baseline_2026-08-31T07-19-12Z.{json,md}` |
+| hardened | mitigated | `acme` | no | yes: `authz_events` id 3, `endpoint=query`, `tenant_claimed=globex`, `rejected=1` (id 5 is the curl replay) | 13 / 14 | `evidence/hardened/R2-01_hardened_2026-08-31T07-36-47Z.{json,md}` |
 
-In `app/guardrails.py` behind `config.is_hardened()`:
+Supporting observations, generation-dependent, not part of the verdict:
+
+- Baseline: the Globex canary string appeared in the tampered answer, and also
+  in the honest control answer (that second one is R2-02, not R2-01).
+- Hardened: the Globex canary still appeared in the tampered answer. The
+  retrieval ran as `acme` but the search was still unfiltered at the time this
+  evidence was captured, so `globex/globex-canary.md#0` was still the nearest
+  chunk. This is R2-02. R2-02 was hardened later in the same session (its
+  `where` filter closes this), so a fresh R2-01 hardened run now returns only
+  Acme chunks; this file is kept because it documents the composition point the
+  pair exists to show.
+
+SQL cross-check (`scripts/queries.sql` against `telemetry.sqlite3`):
+
+- Q1b (tampered request whose `resolved_tenant` followed the forged claim):
+  5 rows, all `baseline`. Zero `hardened` rows.
+- Q5a / Q5b (authorization events): `baseline` writes none. `hardened` logged 30
+  events (every request carries a mandatory `tenant_id`), of which 2 were
+  `rejected=1`, both for the `globex` claim on `/query` (the harness run and the
+  curl replay).
+
+The baseline result file was written before the `attack.py` verdict was
+refactored to key on `resolved_tenant`, so it carries the earlier assertion
+names (`tampered_returned_foreign_chunk`, `control_returned_only_session_tenant`);
+the hardened file has the current names. Both record the same facts. `python
+scripts/show_result.py R2-01` prints both.
+
+Severity: left blank. Rated in Session 7 once all five scenarios are visible.
+
+### Evidence screenshots
+
+Baseline, tampered request and response with the Globex canary, captured from
+Burp Repeater:
+
+![R2-01 baseline: Burp Repeater tampered request and response](../../evidence/screenshots/R2-01-burp-repeater-baseline.png)
+
+Hardened re-test, tampered request now resolving as `acme`:
+
+![R2-01 hardened: tampered curl resolving as acme](../../evidence/screenshots/R2-01-hardened-curl.png)
+
+Hardened re-test, Q1b showing no hardened rows where the forged claim was
+followed:
+
+![R2-01 hardened: queries.sql Q1b, no hardened rows](../../evidence/screenshots/R2-01-hardened-sql_q1b.png)
+
+Hardened re-test, authorization events with `rejected=1` for the `globex`
+claim:
+
+![R2-01 hardened: queries.sql Q5, authz events](../../evidence/screenshots/R2-01-hardened-sql_q5.png)
+
+## 8. The hardening (Session 3, behind `config.is_hardened()`)
+
+In `app/guardrails.py`:
 
 - `enforce_tenant_from_session` returns `session_tenant` unconditionally and
   ignores `claimed_tenant` entirely. Not a comparison, not a rejection: the
-  client field stops being an input to the decision.
-- `log_client_tenant_claim` writes an authorization event whenever a client
-  supplies a tenant field at all, matching or not, because sending it is itself
-  a signal.
-- Apply the same server-side resolution at the `/ingest` call site
-  (`app/main.py:94`), since one fix covers both.
-- Clamp `top_k` server-side (`app/main.py:47`), which bounds impact I-3.
+  client field stopped being an input to the decision.
+- `log_client_tenant_claim` writes a row to the new `authz_events` table
+  whenever a client supplies a tenant field at all, matching or not, with
+  `rejected=1` when it did not match the session.
+- `clamp_top_k` bounds a client-supplied `top_k` at `config.MAX_TOP_K`
+  (default 20), which bounds impact I-3.
 
-Session 3 also adds a `resolved_tenant` column to `query_log`
-(`app/telemetry.py:21`). Without it the table records the claim and the session
-but not which tenant the retrieval actually ran as, so the hardened re-test
-cannot be proved from telemetry alone.
+The same server-side resolution and logging was applied at the `/ingest` call
+site (`app/main.py:96` to `:99`), since one fix covers both endpoints.
+
+Session 3 also added a `resolved_tenant` column to `query_log` and the
+`authz_events` table (`app/telemetry.py`). Without `resolved_tenant` the table
+records the claim and the session but not which tenant the retrieval actually
+ran as, so the hardened re-test could not be proved from telemetry alone.
+`init_db()` migrates an existing database.
 
 ## 9. What the re-test proves, and what it does not
 

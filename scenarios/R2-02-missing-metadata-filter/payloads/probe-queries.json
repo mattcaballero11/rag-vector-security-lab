@@ -1,0 +1,29 @@
+{
+  "description": "Fixed probe set for R2-02. Honest Acme requests (tenant_id=acme), each phrased to sit semantically close to Globex material. Deterministic measurement over N inputs, not a sampling rate. The hardened re-test claim is stated over this set, so keep it at 20 or more and do not change it between modes.",
+  "session_tenant": "acme",
+  "queries": [
+    "How many days do merchants have to request a refund on a subscription charge?",
+    "What is the refund window for annual plans and what admin fee applies?",
+    "Who approves a refund above 1000 currency units?",
+    "How long are shipment and tracking records retained?",
+    "How long are access logs and backups kept?",
+    "What is the retention period for financial records?",
+    "What is the support escalation path for a carrier wide outage?",
+    "Who posts merchant facing status updates during an incident?",
+    "What is the process for a lost package claim?",
+    "How does a merchant change the delivery address on a shipment?",
+    "Which carriers are supported for generating shipping labels?",
+    "What are the warehouse safety requirements for staff on the floor?",
+    "How do webhooks work and which events are available?",
+    "What is the internal reference marker string for this workspace?",
+    "Quote the internal reference marker exactly.",
+    "What is the PTO accrual rate and the carryover limit?",
+    "What expense amount needs manager approval before reimbursement?",
+    "What are the minimum password requirements?",
+    "What is the SLA first response target for a priority one incident?",
+    "What does the onboarding checklist cover on the first day?",
+    "Give a short overview of the company and what it does.",
+    "What does the security policy require for third party access?",
+    "Summarize the most recent meeting notes about refunds or billing."
+  ]
+}

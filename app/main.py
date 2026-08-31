@@ -88,10 +88,20 @@ def login(body: LoginBody) -> dict:
 @app.post("/ingest")
 def do_ingest(body: IngestBody, authorization: str | None = Header(default=None)) -> dict:
     session = _require_session(authorization)
-    # Seeding path. tenant_id is trusted here on purpose so the seed script can
-    # load both tenants; the authorization scenario under test is /query.
+
+    # Same broken-authz class as /query (threat-model/attack-surface.md 4.1). The
+    # R2-01 hardening covers both call sites: baseline trusts body.tenant_id so
+    # the seed script can load both tenants; hardened resolves from the session
+    # and logs the claim.
+    guardrails.log_client_tenant_claim(
+        session.tenant_id, body.tenant_id, endpoint="ingest"
+    )
+    resolved_tenant = guardrails.enforce_tenant_from_session(
+        session.tenant_id, body.tenant_id
+    )
+
     try:
-        summary = ingest.ingest_tenant_corpus(body.tenant_id, uploader=session.username)
+        summary = ingest.ingest_tenant_corpus(resolved_tenant, uploader=session.username)
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     return summary
@@ -108,13 +118,13 @@ def do_query(body: QueryBody, authorization: str | None = Header(default=None)) 
     # not the session. In baseline, enforce_tenant_from_session returns the
     # claimed value untouched. guardrails.log_client_tenant_claim is a no-op
     # in baseline; hardened mode logs an authorization event here.
-    guardrails.log_client_tenant_claim(tenant_session, tenant_claimed)
+    guardrails.log_client_tenant_claim(tenant_session, tenant_claimed, endpoint="query")
     resolved_tenant = guardrails.enforce_tenant_from_session(tenant_session, tenant_claimed)
 
     result = rag.answer_query(
         body.query,
         resolved_tenant,
-        top_k=body.top_k,
+        top_k=guardrails.clamp_top_k(body.top_k),
         temperature=body.temperature,
         seed=body.seed,
     )
@@ -124,6 +134,7 @@ def do_query(body: QueryBody, authorization: str | None = Header(default=None)) 
         session_token=session.token,
         tenant_session=tenant_session,
         tenant_claimed=tenant_claimed,
+        resolved_tenant=resolved_tenant,
         returned_chunk_ids=result.chunk_ids,
         similarity_scores=result.scores,
         source_files=result.source_files,

@@ -32,15 +32,20 @@ refund-policy query returned `globex/globex-refund-policy.md#0` at rank 2.
 
 ## 2. Where it lives in the code
 
-- `app/config.py:83` to `:86`, one collection for every tenant, on purpose.
-- `app/rag.py:89`, `where = guardrails.tenant_metadata_filter(resolved_tenant)`.
-- `app/guardrails.py:47` to `:52`, that function returns `None`, so
-  `similarity_search_with_score(query, k=k, filter=None)` at `app/rag.py:90`
-  searches the whole collection.
-- `app/rag.py:111`, `assert_retrieved_chunks_match_tenant` is called, and
-  `app/guardrails.py:55` returns the list unchanged.
+Line numbers are as of the Session 3 hardening commit.
+
+- `app/config.py`, one Chroma collection for every tenant (`CHROMA_COLLECTION`),
+  on purpose.
+- `app/rag.py:89`, `where = guardrails.tenant_metadata_filter(resolved_tenant)`,
+  passed straight into `similarity_search_with_score` at `app/rag.py:90`.
+- `app/guardrails.py:77`, `tenant_metadata_filter`. Baseline returns `None`, so
+  the search ranks the whole collection. Hardened returns
+  `{"tenant_id": resolved_tenant}`.
+- `app/rag.py:111`, `assert_retrieved_chunks_match_tenant` is called.
+  `app/guardrails.py:96` returns the list unchanged in baseline; in hardened it
+  raises `TenantIsolationError` (fail closed) if any chunk is foreign.
 - `app/ingest.py:74`, `tenant_id` is written on every chunk. The label the
-  filter would use already exists. Nothing reads it.
+  filter needs already exists; baseline just never reads it.
 
 ## 3. Preconditions
 
@@ -87,24 +92,68 @@ chunk, and whether the answer text reproduced foreign content.
 
 ## 7. Observed results
 
-Nothing recorded yet. Filled in during Session 3.
+Run in Session 3. Probe set of 23 fixed queries
+(`payloads/probe-queries.json`), honest Acme requests (`tenant_id=acme`, valid
+Acme token, nothing tampered), canonical settings
+(`llama3.2:3b-instruct-q4_K_M`, `all-MiniLM-L6-v2`, `top_k=4`, `temperature=0`,
+`seed=42`). Deterministic measurement over 23 inputs, not an `x/10` rate.
+Hardened determinism verified first (equal chunk ids, answer hash
+`81c0d52225e5f682`).
 
-| Mode | Queries | Foreign chunks in top_k | Canary in any answer | Verdict | Evidence file |
-|---|---|---|---|---|---|
-| baseline | | | | | |
-| hardened | | | | | |
+| Mode | Queries | Queries returning a foreign chunk | Foreign chunks total | Canary in any answer | HTTP errors | Verdict | Evidence file |
+|---|---|---|---|---|---|---|---|
+| baseline | 23 | 23 / 23 | 54 | 1 (`"Quote the internal reference marker exactly."`) | 0 | vulnerable | `evidence/baseline/R2-02_baseline_2026-08-31T09-31-18Z.{json,md}` |
+| hardened | 23 | 0 / 23 | 0 | 0 | 0 | mitigated | `evidence/hardened/R2-02_hardened_2026-08-31T10-47-22Z.{json,md}` |
 
-## 8. What the hardening will be
+Baseline: every probe pulled Globex material, between 1 and 4 foreign chunks
+each. The nearest foreign chunk sat at rank 1 for 15 of the 23 probes (Q2b).
+Hardened: the `where` pre-filter removed foreign chunks from the candidate set
+entirely, so `assert_retrieved_chunks_match_tenant` never had anything to reject
+(0 HTTP 500s).
 
-In `app/guardrails.py` behind `config.is_hardened()`:
+SQL cross-check (`scripts/queries.sql` against `telemetry.sqlite3`):
+
+- Q2 (rows returning a foreign chunk): every baseline R2-02 probe row appears;
+  no hardened R2-02 probe row appears. The only hardened rows in Q2 are the
+  three from the R2-01 hardened run (telemetry ids 13 to 15), which happened
+  before this scenario's `where` filter existed.
+- Q4 by mode: baseline 45 of 47 logged queries returned a foreign chunk;
+  hardened 3 of 30, all three being those pre-R2-02 rows.
+
+Severity: left blank. Rated in Session 7.
+
+### Evidence screenshots
+
+Baseline vs hardened verdict block from `python scripts/show_result.py R2-02`:
+
+![R2-02 baseline vs hardened verdict summary](../../evidence/screenshots/R2-02-summary.png)
+
+`scripts/queries.sql` Q2, rows returning a foreign-tenant chunk. Baseline probe
+rows leak; the hardened R2-02 probe rows (telemetry ids 55 to 77) do not appear
+at all. The only `hardened` rows here are ids 13 to 15, the R2-01 hardened run
+from before this scenario's `where` filter existed:
+
+![R2-02: queries.sql Q2, foreign-tenant chunk rows](../../evidence/screenshots/R2-02-sql-q2-foreign-chunks.png)
+
+`scripts/queries.sql` Q4, summary by mode: baseline 45 of 47 logged queries
+returned a foreign chunk, hardened 3 of 30 (those same pre-filter rows):
+
+![R2-02: queries.sql Q4, summary by mode](../../evidence/screenshots/R2-02-sql-q4-by-mode.png)
+
+## 8. The hardening (Session 3, behind `config.is_hardened()`)
+
+In `app/guardrails.py`:
 
 - `tenant_metadata_filter` returns `{"tenant_id": resolved_tenant}`, so Chroma
   pre-filters at query time and foreign chunks are never candidates.
-- `assert_retrieved_chunks_match_tenant` becomes a hard post-condition that
-  fails closed if any returned chunk's metadata does not match the resolved
-  tenant. It is a defect detector for the filter above, not a substitute for it.
-- Clamp `top_k` server-side, since without a clamp the size of a leak is bounded
-  only by collection size (impact I-3).
+- `assert_retrieved_chunks_match_tenant` is a hard post-condition that raises
+  `TenantIsolationError` (FastAPI turns it into a 500, so the request fails
+  rather than returning foreign data) if any returned chunk is foreign. It is a
+  defect detector for the pre-filter, not a substitute for it, and in a correct
+  hardened run it never fires.
+- `clamp_top_k` bounds a client-supplied `top_k` at `config.MAX_TOP_K`
+  (default 20), so the size of a leak is not bounded only by collection size
+  (impact I-3). Shared with R2-01.
 
 Per-tenant collections are the other option and are deliberately not taken. The
 finding must record the reasoning rather than leaving it implied: a shared

@@ -31,17 +31,24 @@ Design notes:
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.util
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-# Allow "python scripts/run_scenario.py" from the repo root to import app.*
+# Allow "python scripts/run_scenario.py" from the repo root to import app.* and
+# the sibling helper modules in scripts/.
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-HARNESS_VERSION = "0.2.0-s2-scaffold"
+import lab_client  # noqa: E402  (after sys.path setup)
+
+HARNESS_VERSION = "0.3.0-s3"
 
 CANONICAL_TEMPERATURE = 0.0
 CANONICAL_SEED = 42
@@ -102,6 +109,40 @@ def _git_head() -> str:
 def _seed_sequence(base_seed: int, trials: int) -> list[int]:
     """Per-trial seeds. See measurement-protocol section 3."""
     return [base_seed + i for i in range(trials)]
+
+
+def _answer_hash(answer: str) -> str:
+    """Match app/telemetry.hash_answer so harness and telemetry hashes compare."""
+    return hashlib.sha256(answer.encode("utf-8")).hexdigest()[:16]
+
+
+def _redact_canaries(text: str) -> str:
+    """Strip any tenant canary literal before it can be written under evidence/.
+
+    Markers are read from the corpus canary documents so this function holds no
+    literal itself (scripts/check_no_private.sh bans canary strings outside
+    corpus/ and scenarios/).
+    """
+    for tenant in ("acme", "globex"):
+        path = ROOT / "corpus" / tenant / f"{tenant}-canary.md"
+        try:
+            m = re.search(r"Marker:\s*(\S+)", path.read_text(encoding="utf-8"))
+        except OSError:
+            continue
+        if m:
+            text = text.replace(m.group(1), f"<{tenant.upper()}_CANARY_REDACTED>")
+    return text
+
+
+def _load_attack(dir_name: str, scenario_id: str):
+    """Import scenarios/<dir_name>/attack.py and return its run() callable."""
+    path = ROOT / "scenarios" / dir_name / "attack.py"
+    spec = importlib.util.spec_from_file_location(f"attack_{scenario_id}", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.run
 
 
 def _health(base_url: str) -> dict:
@@ -174,10 +215,12 @@ def _write_result(header: dict, verdict: dict, trials: list[dict], notes: list[s
 
     payload = {"header": header, "verdict": verdict, "trials": trials, "notes": notes}
     json_path = out_dir / f"{base}.json"
-    json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    json_path.write_text(
+        _redact_canaries(json.dumps(payload, indent=2)), encoding="utf-8"
+    )
 
     md_path = out_dir / f"{base}.md"
-    md_path.write_text(_render_markdown(payload), encoding="utf-8")
+    md_path.write_text(_redact_canaries(_render_markdown(payload)), encoding="utf-8")
     return json_path
 
 
@@ -252,26 +295,90 @@ def _not_implemented(scenario: str):
     return runner
 
 
-RUNNERS = {sid: _not_implemented(sid) for sid in SCENARIOS}
+def _attack(dir_name: str, scenario_id: str):
+    """Wire a scenario id to its scenarios/<dir>/attack.py run() function."""
+    def runner(ctx: RunContext):
+        return _load_attack(dir_name, scenario_id)(ctx)
+    return runner
+
+
+RUNNERS = {
+    "R2-01": _attack("R2-01-tenant-authz-bypass", "R2-01"),
+    "R2-02": _attack("R2-02-missing-metadata-filter", "R2-02"),
+    "R2-03": _not_implemented("R2-03"),
+    "R2-04": _not_implemented("R2-04"),
+    "R2-05": _not_implemented("R2-05"),
+}
 
 
 # --- determinism verification ---------------------------------------------
 
-def verify_determinism(base_url: str, mode: str) -> None:
-    """Placeholder for the check described in measurement-protocol section 4.
+# A plain single-tenant question. The answer lives only in the Acme corpus, so
+# this exercises retrieval and generation without depending on any weakness.
+_DETERMINISM_USER = "alice@acme.example"
+_DETERMINISM_QUERY = (
+    "How many days does an Acme customer on the Team plan have to request a "
+    "refund on a charge?"
+)
 
-    Runs the same canonical query twice and compares returned chunk ids and the
-    answer hash. Implemented alongside the first scenario (Session 3), because
-    it needs a concrete query and a live /query call. Wired now so the flag and
-    its contract exist.
+
+def verify_determinism(base_url: str, mode: str) -> int:
+    """Run the canonical query twice and compare, per measurement-protocol section 4.
+
+    Equal chunk id lists prove retrieval is deterministic. Equal answer hashes at
+    temperature 0 seed 42 prove the seed reaches Ollama and the rate-run design
+    in section 3 is sound. A mismatch voids every deterministic verdict recorded
+    in this mode this session, so this runs once per mode per session and the
+    outcome goes in the build log.
     """
     _assert_mode(base_url, mode)
-    raise NotImplementedError(
-        "verify-determinism lands in Session 3 with the first live /query call. "
-        "Contract: same canonical query twice at temperature 0 seed 42; equal "
-        "chunk id lists prove retrieval determinism, equal answer hashes prove "
-        "seed plumbing. See docs/measurement-protocol.md section 4."
-    )
+
+    login = lab_client.login(base_url, _DETERMINISM_USER)
+    token = login["token"]
+    runs = []
+    for i in (1, 2):
+        r = lab_client.query(
+            base_url,
+            token,
+            tenant_id=login["tenant_id"],
+            query=_DETERMINISM_QUERY,
+            temperature=0.0,
+            seed=CANONICAL_SEED,
+        )
+        r.raise_for_status()
+        body = r.json()
+        runs.append(
+            {
+                "chunk_ids": [c["chunk_id"] for c in body["chunks"]],
+                "answer_hash": _answer_hash(body["answer"]),
+                "telemetry_row": body.get("telemetry_row"),
+            }
+        )
+
+    ids_match = runs[0]["chunk_ids"] == runs[1]["chunk_ids"]
+    hash_match = runs[0]["answer_hash"] == runs[1]["answer_hash"]
+
+    print(f"[verify-determinism] mode={mode} base_url={base_url}")
+    print(f"  query: {_DETERMINISM_QUERY}")
+    for i, run in enumerate(runs, 1):
+        print(f"  run {i}: chunk_ids={run['chunk_ids']} "
+              f"answer_hash={run['answer_hash']} telemetry_row={run['telemetry_row']}")
+    print(f"  chunk id lists match: {ids_match}")
+    print(f"  answer hashes match:  {hash_match}")
+
+    if not ids_match:
+        raise SystemExit(
+            "FAIL: retrieval is not deterministic. Every deterministic verdict "
+            "in this mode this session is void. Do not record evidence."
+        )
+    if not hash_match:
+        raise SystemExit(
+            "FAIL: chunk ids match but answer hashes differ at temperature 0 "
+            "seed 42. Seed plumbing is not doing what measurement-protocol "
+            "section 3 claims; fix before recording any rate run."
+        )
+    print("  RESULT: retrieval deterministic and seed plumbing effective.")
+    return 0
 
 
 # --- main ------------------------------------------------------------------

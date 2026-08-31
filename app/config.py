@@ -94,6 +94,10 @@ TOP_K = _int("TOP_K", 4)
 CHUNK_SIZE = _int("CHUNK_SIZE", 512)
 CHUNK_OVERLAP = _int("CHUNK_OVERLAP", 64)
 
+# Hardened mode clamps a client-supplied top_k to this ceiling. Baseline honours
+# whatever the caller sends (attack surface I-3, amplifier on R2-01 and R2-02).
+MAX_TOP_K = _int("MAX_TOP_K", 20)
+
 
 def snapshot() -> dict:
     """Full configuration as a dict, for result-file headers and /health."""
@@ -109,6 +113,7 @@ def snapshot() -> dict:
         "telemetry_db": str(TELEMETRY_DB),
         "corpus_dir": str(CORPUS_DIR),
         "top_k": TOP_K,
+        "max_top_k": MAX_TOP_K,
         "chunk_size": CHUNK_SIZE,
         "chunk_overlap": CHUNK_OVERLAP,
     }
