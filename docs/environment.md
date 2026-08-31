@@ -48,8 +48,10 @@ the smoke test passed.
   `langchain-huggingface` / `langchain-ollama`. Those packages are not in the
   pinned set chosen in Session 0. The community classes work against this
   target. Revisit if a later session needs a feature only in the new packages.
-- ChromaDB product telemetry is disabled via
-  `Settings(anonymized_telemetry=False)` so nothing leaves the host.
+- ChromaDB is passed `Settings(anonymized_telemetry=False)`. A few
+  `Failed to send telemetry event ... capture()` lines still print from a
+  posthog/chromadb version mismatch; the events fail to send, so nothing
+  leaves the host regardless. Cosmetic.
 
 ## Pinned dependencies
 

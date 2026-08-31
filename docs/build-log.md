@@ -189,3 +189,107 @@ Date: 2026-08-30
   (OWASP LLM Top 10 2026, verified 4 Aug 2026), `scripts/run_scenario.py`
   harness with the config header, and the deterministic vs rate-run
   measurement protocol.
+
+---
+
+## Session 2: Threat model and scenario scaffolding
+Date: 2026-08-31
+
+### Done
+- Read `app/` in full before writing. The threat model is grounded in the code
+  that exists, not a generic RAG diagram. Where the build spec assumes a
+  capability the code lacks, the model records the gap rather than drawing it.
+- `threat-model/README.md`: system description, a mermaid architecture diagram,
+  component table with file:line references, five real trust boundaries (TB-1 to
+  TB-5) plus an explicit list of boundaries that do NOT exist and must not be
+  drawn (embedded Chroma is in-process, no tenant isolation inside the store, no
+  real auth), four threat actors keyed to capability (A1 to A4), impact table
+  (I-1 to I-8), a weakness-location table, and section 8 recording every place
+  the spec and the code disagree.
+- `threat-model/attack-surface.md`: every reachable input mapped to a scenario
+  or to a named unassigned weakness, with a section 4 listing real code-confirmed
+  weaknesses that deliberately get no scenario, and the surface-to-scenario
+  summary.
+- Five `scenarios/R2-0X-*/README.md` on one shared template: weakness, code
+  location (file:line), preconditions, how to run, success assertion, evidence
+  to capture, an empty observed-results table, hardening plan, what the re-test
+  proves and does not prove, framework mapping. Every observed value left blank.
+- `references/framework-versions.md`: OWASP LLM Top 10 2026 list recorded with
+  per-scenario mapping, ATLAS "no ID from memory" rule, NIST AI RMF functions,
+  OWASP API Top 10 pointer, and a Session 7 re-verification checklist. See open
+  problems for the verification caveat.
+- `scripts/run_scenario.py`: harness with the full config header from spec
+  section 4, mode guard against GET /health, UTC-timestamped JSON+Markdown
+  result files into `evidence/<mode>/`, per-trial seed derivation, and the
+  deterministic-vs-rate split enforced by argument. Individual attacks are
+  stubbed (NotImplementedError with the session that lands each); header and
+  result plumbing are real and tested offline.
+- `docs/measurement-protocol.md`: the deterministic (R2-01/02/04) vs
+  generation-dependent (R2-03/05) split, why three of five get no success rate,
+  the seed-variation requirement for rate runs, determinism verification, and
+  the result-file contract.
+
+### Pushback recorded (spec vs code), all in threat-model/README.md section 8
+- No document upload API exists. `/ingest` takes a tenant name and re-reads
+  local files; the R2-03/R2-05 actor is a corpus writer (A3), not an uploader.
+  Adding a content-carrying endpoint is a deferred, deliberate target change.
+- `/ingest` has the same broken-tenant-authz bug as `/query` (`app/main.py:94`).
+  Recorded as an unassigned weakness, not a sixth scenario; scenario count stays
+  at five.
+- `/admin/reset` and `/health` are unauthenticated. Documented as I-7/I-8, no
+  scenario (harness endpoints, not retrieval findings).
+- Caller controls `top_k`/`temperature`/`seed` unbounded. `top_k` is amplifier
+  I-3; the harness stamps actually-sent values, not config values.
+- No meaningful system prompt to steal; R2-03 success is marker/canary strings.
+- Telemetry stores `answer_hash` not answer text, and no `resolved_tenant`
+  column, so SQL alone cannot prove R2-03/R2-05 or the R2-01 hardened re-test.
+  Primary evidence for those is the captured HTTP response; a `resolved_tenant`
+  column is a Session 3 task.
+- Every seed doc is a single chunk at CHUNK_SIZE=512; R2-03/R2-04 payloads must
+  exceed 512 chars or the per-source-cap control is not exercised.
+
+### Files added or changed
+- `threat-model/README.md`, `threat-model/attack-surface.md` (replaced .gitkeep)
+- `scenarios/R2-01..R2-05/README.md` (5 new)
+- `references/framework-versions.md`
+- `scripts/run_scenario.py`
+- `docs/measurement-protocol.md`
+- `docs/build-log.md` (this entry)
+
+### Commands I ran and what happened
+- Read all of `app/`, `scripts/`, `.env.example`, `docs/environment.md`.
+- Inspected `langchain_community/llms/ollama.py`: confirmed `options` is passed
+  through to the daemon and replaces the default option set, so per-request seed
+  works and the constructor temperature at `app/rag.py:76` is inert. This is why
+  the rate run must vary the seed (protocol section 3).
+- WebFetch of the OWASP LLM project page: it still served the archived 2023
+  v1.1 list and pointed to genai.owasp.org for the 2026 edition. Recorded the
+  2026 list from the brief and marked it NOT yet confirmed against the live
+  source; re-verify at S7.
+- `python scripts/run_scenario.py --list`: prints all five with measurement type
+  and impl session. `--rate` on a deterministic scenario: rejected with a
+  protocol pointer. `_git_head()` and `_seed_sequence()` verified. Syntax parsed.
+- `bash scripts/check_no_private.sh`: clean, exit 0.
+- No app started this session (no attacking). No git commit; handed to operator.
+
+### Results recorded
+- None. No scenarios run in S2 by design.
+
+### Open problems
+- OWASP LLM 2026 list is recorded but unverified against the live source (live
+  page served 2023). Confirm against genai.owasp.org and stamp before publish.
+- `verify_determinism` and every scenario runner in `run_scenario.py` are
+  stubbed. First live implementation is S3 (R2-01/R2-02) and includes the first
+  real `/query` call and the determinism check.
+- `query_log` needs a `resolved_tenant` column added in S3 for R2-01's hardened
+  re-test. Distance-vs-similarity column naming is left as-is on purpose
+  (renaming invalidates earlier evidence); documented instead.
+- Decide in S4 whether to add a content-carrying ingest endpoint or keep the
+  corpus-writer reproduction path. If added, it is a logged target change.
+
+### Next session starts with
+- S3: implement R2-01 and R2-02. Add the `resolved_tenant` telemetry column,
+  implement `verify_determinism` and the R2-01/R2-02 runners in
+  `run_scenario.py`, run baseline (capture Burp evidence for R2-01), write the
+  R2-01/R2-02 hardening in `app/guardrails.py` behind `is_hardened()`, re-test,
+  fill the observed-results tables, and draft `scripts/queries.sql`.
