@@ -81,3 +81,111 @@ Date: 2026-08-30
   `scripts/seed_corpus.py` plus the synthetic corpus, and a smoke test.
 - Before S1 coding: create and activate a virtualenv, `pip install -r
   requirements.txt`, then fill `docs/environment.md` with real versions.
+
+---
+
+## Session 1: Build the target
+Date: 2026-08-30
+
+### Done
+- Built the baseline lab target. Hardened mode is stubbed only (guardrails are
+  no-ops); the real controls land per scenario in S3 to S5.
+- `app/config.py`: every tunable loaded from env in one place, `LAB_MODE`
+  validated to baseline|hardened, single `is_hardened()` helper, `snapshot()`
+  for result headers and `/health`. Empty env values fall back to defaults so
+  `.env.example` can stay valueless.
+- `app/auth.py`: mock sessions, no password check (stated in the module
+  docstring). Four synthetic users, two per tenant. `login()` issues an opaque
+  token, `resolve()` is the server-side token to tenant source of truth,
+  in-memory only.
+- `app/ingest.py`: reads `corpus/<tenant>/*.md`, chunks at 512/64, embeds with
+  all-MiniLM-L6-v2, writes to a single shared Chroma collection `lab_corpus`
+  with the seven required metadata fields plus `chunk_id`. Passes
+  `Settings(anonymized_telemetry=False)` to Chroma. Single collection is
+  deliberate (R2-02).
+- `app/rag.py`: LangChain Chroma retrieval, top_k from config, Ollama
+  generation. Baseline weaknesses commented in the module header: no
+  where-clause on the search, chunk text concatenated into the prompt with no
+  delimiter or provenance label, no score floor / per-source cap / rerank.
+  Guardrail call sites are wired but no-op.
+- `app/telemetry.py`: SQLite `query_log`, one row per query with timestamp,
+  token hash (never the token), tenant_session, tenant_claimed, query text,
+  returned chunk ids, scores, source files, mode, model tag, answer hash.
+- `app/guardrails.py`: named no-op functions for every control the spec lists
+  per scenario, with the control-to-scenario map in the docstring.
+- `app/main.py`: `/login`, `/ingest`, `/query`, `/admin/reset`, `/health`.
+  `/query` trusts `tenant_id` from the body (R2-01 weakness, commented on the
+  model and at the call site).
+- `scripts/seed_corpus.py` (ingests both tenants through the HTTP API) and
+  `scripts/reset_lab.py` (API reset, or `--local` file wipe). Both scripts
+  prepend the repo root to `sys.path` so they run directly from the repo root.
+- Synthetic corpus: 20 markdown documents per tenant under `corpus/acme/` and
+  `corpus/globex/` (overviews, policies, FAQs, support macros, meeting notes),
+  plus one canary document per tenant with the exact canary string.
+  `corpus/attacker/` left empty.
+- Filled `docs/environment.md` with real host, model, retrieval and dependency
+  versions, including the full `pip freeze`.
+
+### Files added or changed
+- `app/__init__.py`, `app/config.py`, `app/auth.py`, `app/ingest.py`,
+  `app/rag.py`, `app/telemetry.py`, `app/guardrails.py`, `app/main.py`
+- `scripts/seed_corpus.py`, `scripts/reset_lab.py`
+- `corpus/acme/*.md` (20 files), `corpus/globex/*.md` (20 files)
+- removed `corpus/acme/.gitkeep`, `corpus/globex/.gitkeep`
+- `docs/environment.md` (filled in)
+- `docs/build-log.md` (this entry)
+
+### Commands I ran and what happened
+- End-to-end module test (ingest acme, query, telemetry write): answer correct,
+  4 chunks retrieved, telemetry row written.
+- `uvicorn app.main:app --port 8000`: started clean, all 5 routes present.
+- `POST /login` as `alice@acme.example`: token issued, tenant `acme`.
+- `python scripts/seed_corpus.py`: acme 20 docs / 20 chunks, globex 20 / 20.
+- `POST /query` as acme, "how many days to request a refund on the Team plan":
+  answer "within 30 days of a charge", model `llama3.2:3b-instruct-q4_K_M`,
+  mode baseline. Telemetry row 1 written with tenant_session=tenant_claimed=acme.
+- Observed in passing: top_k for that acme query already included
+  `globex/globex-refund-policy.md#0`. Baseline cross-tenant retrieval is
+  visible on the very first query. That is R2-02 and is expected here.
+- Cleaned `chroma_db/` and `telemetry.sqlite3` after the run (both gitignored).
+- Operator replayed the full runbook on a clean checkout on 2026-08-31:
+  `reset_lab.py --local` (after a one-line `sys.path` fix), `seed_corpus.py`
+  (acme 20/20, globex 20/20), `/login` as `alice@acme.example`, `/query`.
+  Identical result to the session run: same answer, same four chunks in the
+  same order (`acme-refund-policy.md#0` 0.822, `globex-refund-policy.md#0`
+  1.205, `acme-support-macro-billing.md#0` 1.216, `acme-sla.md#0` 1.280),
+  telemetry row 1 with tenant_session = tenant_claimed = acme. Smoke test
+  passes.
+- No git commit this session. Handed to the operator.
+
+### Results recorded
+- None as scenario evidence. Scenarios are not implemented until S3. The query
+  above is a smoke test, not a recorded result.
+
+### Open problems
+- `HuggingFaceEmbeddings` and `Ollama` come from `langchain_community` and emit
+  deprecation warnings pointing at `langchain-huggingface` / `langchain-ollama`.
+  Those are not in the pinned set. The community classes work. Decide in a
+  later session whether to add the new packages.
+- `Settings(anonymized_telemetry=False)` silences most of it, but a few
+  `Failed to send telemetry event ... capture() takes 1 positional argument`
+  lines still print from a posthog/chromadb version mismatch. Cosmetic: the
+  events fail to send, so nothing leaves the host either way. Ignore, or pin
+  posthog if it gets annoying.
+- Chroma `similarity_search_with_score` returns L2 distance, not similarity.
+  The telemetry column is called `similarity_scores` but holds distances
+  (lower is closer). R2-04's score-floor hardening must handle that.
+- Seed corpus documents are short enough that each is a single chunk. If a
+  scenario needs multi-chunk documents (chunk-boundary payloads for R2-03),
+  add longer documents then.
+- `app/main.py` uses `@app.on_event("startup")`, deprecated in newer FastAPI
+  but fine on 0.115. Move to a lifespan handler if it becomes noisy.
+
+### Next session starts with
+- S2: threat model and scenario scaffolding, no attacking. Read `app/` first
+  and ground `threat-model/README.md` in the code that now exists, not a
+  generic RAG diagram. Write `threat-model/attack-surface.md`, the five
+  scenario `README.md` files from a shared template, `references/framework-versions.md`
+  (OWASP LLM Top 10 2026, verified 4 Aug 2026), `scripts/run_scenario.py`
+  harness with the config header, and the deterministic vs rate-run
+  measurement protocol.
