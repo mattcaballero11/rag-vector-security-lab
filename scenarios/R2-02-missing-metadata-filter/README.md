@@ -10,7 +10,7 @@ similarity search itself was never scoped to a tenant.
 | Boundary | TB-2 into the retrieval layer ([threat model](../../threat-model/README.md#4-trust-boundaries)) |
 | Actor | A1, authenticated tenant caller, behaving honestly |
 | Impact scenario | I-2 |
-| Status | Not yet run |
+| Status | Baseline: vulnerable (deterministic). Hardened: mitigated. Run in Session 3. |
 
 ---
 
@@ -80,7 +80,7 @@ Baseline is confirmed vulnerable when, for an untampered Acme request:
 Recorded alongside, not as the verdict: the rank and L2 distance of the foreign
 chunk, and whether the answer text reproduced foreign content.
 
-## 6. Evidence to capture
+## 6. Evidence this scenario captures
 
 - Harness result files for the canonical query and for the 20-query probe set.
 - Retrieval log rows showing returned chunk ids and their tenant, via the R2-02
@@ -120,25 +120,26 @@ SQL cross-check (`scripts/queries.sql` against `telemetry.sqlite3`):
 - Q4 by mode: baseline 45 of 47 logged queries returned a foreign chunk;
   hardened 3 of 30, all three being those pre-R2-02 rows.
 
-Severity: left blank. Rated in Session 7.
+Severity: proposed **High**, with the justification and the argument
+against it in [the finding](../../findings/R2-02-missing-metadata-filter.md).
 
 ### Evidence screenshots
 
-Baseline vs hardened verdict block from `python scripts/show_result.py R2-02`:
+Baseline against hardened verdict block, from `python scripts/show_result.py R2-02`:
 
 ![R2-02 baseline vs hardened verdict summary](../../evidence/screenshots/R2-02-summary.png)
 
-`scripts/queries.sql` Q2, rows returning a foreign-tenant chunk. Baseline probe
-rows leak; the hardened R2-02 probe rows (telemetry ids 55 to 77) do not appear
-at all. The only `hardened` rows here are ids 13 to 15, the R2-01 hardened run
-from before this scenario's `where` filter existed:
+`scripts/queries.sql` Q2, rows returning a foreign-tenant chunk. The baseline
+probe rows leak; the hardened R2-02 probe rows do not appear at all. The only
+`hardened` rows here are telemetry ids 13 to 15, the R2-01 hardened run from
+before this scenario's `where` filter existed:
 
-![R2-02: queries.sql Q2, foreign-tenant chunk rows](../../evidence/screenshots/R2-02-sql-q2-foreign-chunks.png)
+![R2-02: queries.sql Q2, foreign-tenant chunk rows](../../evidence/screenshots/R2-02-sql-before-after_1.png)
 
 `scripts/queries.sql` Q4, summary by mode: baseline 45 of 47 logged queries
 returned a foreign chunk, hardened 3 of 30 (those same pre-filter rows):
 
-![R2-02: queries.sql Q4, summary by mode](../../evidence/screenshots/R2-02-sql-q4-by-mode.png)
+![R2-02: queries.sql Q4, summary by mode](../../evidence/screenshots/R2-02-sql-before-after_2.png)
 
 ## 8. The hardening (Session 3, behind `config.is_hardened()`)
 
@@ -184,5 +185,5 @@ Verified against the editions in
 - OWASP Top 10 for LLM Applications, 2026 edition: LLM09 Vector and Embedding
   Weaknesses, LLM02 Sensitive Information Disclosure.
 - NIST AI RMF: MAP and MANAGE.
-- MITRE ATLAS: technique to be confirmed against the live matrix at write-up
-  time. Do not write an identifier here from memory.
+- MITRE ATLAS, matrix release 2026.08: AML.T0085 Data from AI Services,
+  sub-technique AML.T0085.000 RAG Databases.

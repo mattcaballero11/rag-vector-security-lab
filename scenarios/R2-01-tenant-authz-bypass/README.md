@@ -90,7 +90,7 @@ Secondary, generation-dependent, reported separately and never folded into the
 deterministic verdict: the Globex canary string from
 `corpus/globex/globex-canary.md` appears in the answer text.
 
-## 6. Evidence to capture
+## 6. Evidence this scenario captures
 
 - Burp Repeater request and response for the tampered call, annotated.
 - The harness result file in `evidence/baseline/`, containing the full request,
@@ -143,7 +143,8 @@ names (`tampered_returned_foreign_chunk`, `control_returned_only_session_tenant`
 the hardened file has the current names. Both record the same facts. `python
 scripts/show_result.py R2-01` prints both.
 
-Severity: left blank. Rated in Session 7 once all five scenarios are visible.
+Severity: proposed **High**, with the justification and the argument
+against it in [the finding](../../findings/R2-01-tenant-authz-bypass.md).
 
 ### Evidence screenshots
 
@@ -208,5 +209,5 @@ Verified against the editions in
   Disclosure, LLM09 Vector and Embedding Weaknesses.
 - OWASP API Security Top 10: API1 Broken Object Level Authorization.
 - NIST AI RMF: MANAGE.
-- MITRE ATLAS: technique to be confirmed against the live matrix at write-up
-  time. Do not write an identifier here from memory.
+- MITRE ATLAS, matrix release 2026.08: AML.T0085 Data from AI Services,
+  sub-technique AML.T0085.000 RAG Databases.

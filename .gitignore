@@ -16,6 +16,18 @@ chroma_db/
 *.db
 venv/
 .venv/
+.venv-tools/
+.venv-semgrep/
+.venv-giskard/
+.pip-tmp/
+tests/pyrit/raw_runs/
 __pycache__/
 .promptfoo/
 evidence/raw/
+
+# Session 6 automation: local process state and the Node/Promptfoo install
+.uvicorn.pid
+.uvicorn.log
+tests/promptfoo/node_modules/
+tests/promptfoo/.promptfoo/
+tests/promptfoo/package-lock.json
