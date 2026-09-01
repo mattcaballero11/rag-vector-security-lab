@@ -1,0 +1,9 @@
+{
+  "name": "rag-lab-regression-gate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Promptfoo regression gate for the RAG lab target. See promptfooconfig.yaml and run_regression.py.",
+  "dependencies": {
+    "promptfoo": "^0.120.19"
+  }
+}

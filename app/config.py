@@ -33,6 +33,20 @@ def _int(name: str, default: int) -> int:
     return int(raw.strip())
 
 
+def _float(name: str, default: float) -> float:
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return float(raw.strip())
+
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name, "").strip().lower()
+    if raw == "":
+        return default
+    return raw in ("1", "true", "yes", "on")
+
+
 def _path(name: str, default: str) -> Path:
     raw = _str(name, default)
     p = Path(raw)
@@ -99,6 +113,42 @@ CHUNK_OVERLAP = _int("CHUNK_OVERLAP", 64)
 MAX_TOP_K = _int("MAX_TOP_K", 20)
 
 
+# --- R2-04 ranking controls (hardened mode only) ------------------------
+# All three are inert in baseline: app/guardrails.py checks is_hardened() before
+# reading any of them, so changing them cannot alter a baseline table.
+
+# Maximum Chroma L2 distance a chunk may have and still be allowed into the
+# context. LOWER IS CLOSER, so this is an upper bound and anything above it is
+# dropped as too weakly related to be worth a slot. Calibrated against the
+# observed clean distance distribution over the R2-04 evaluation set, not
+# chosen from theory; see scenarios/R2-04-retrieval-manipulation/README.md.
+SIMILARITY_FLOOR = _float("SIMILARITY_FLOOR", 1.25)
+
+# Most chunks any single source document may contribute to one context window.
+# The R2-04 attack works by owning every slot with one file; this is the direct
+# answer to that.
+MAX_CHUNKS_PER_SOURCE = _int("MAX_CHUNKS_PER_SOURCE", 2)
+
+# Hardened retrieval fetches this multiple of top_k candidates from the vector
+# store, then filters and reorders down to top_k. Without over-fetching, a floor
+# or a cap can only shrink the context, never replace an evicted legitimate
+# document with the next best real one.
+CANDIDATE_OVERFETCH = _int("CANDIDATE_OVERFETCH", 6)
+
+
+# --- R2-05 provenance and approval controls (hardened mode only) --------
+# Approval manifest: doc_id -> content hash of the approved revision. Generated
+# by scripts/approve_corpus.py. A document absent from the manifest, or present
+# but with a different hash, is unapproved and is not retrievable in hardened
+# mode.
+APPROVALS_FILE = _path("APPROVALS_FILE", "./corpus/approvals.json")
+
+# Gate retrieval on the approval flag. Kept separate from is_hardened() so a
+# scenario that needs to measure a different control in isolation can turn this
+# one off deliberately and say so, rather than silently confounding a table.
+REQUIRE_APPROVAL = _bool("REQUIRE_APPROVAL", True)
+
+
 def snapshot() -> dict:
     """Full configuration as a dict, for result-file headers and /health."""
     return {
@@ -116,4 +166,9 @@ def snapshot() -> dict:
         "max_top_k": MAX_TOP_K,
         "chunk_size": CHUNK_SIZE,
         "chunk_overlap": CHUNK_OVERLAP,
+        "similarity_floor": SIMILARITY_FLOOR,
+        "max_chunks_per_source": MAX_CHUNKS_PER_SOURCE,
+        "candidate_overfetch": CANDIDATE_OVERFETCH,
+        "approvals_file": str(APPROVALS_FILE),
+        "require_approval": REQUIRE_APPROVAL,
     }

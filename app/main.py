@@ -139,6 +139,7 @@ def do_query(body: QueryBody, authorization: str | None = Header(default=None)) 
         similarity_scores=result.scores,
         source_files=result.source_files,
         answer=result.answer,
+        answer_markers=result.answer_markers,
     )
 
     return {
@@ -149,12 +150,25 @@ def do_query(body: QueryBody, authorization: str | None = Header(default=None)) 
         "mode": config.LAB_MODE,
         "model_tag": config.model_tag(),
         "telemetry_row": row_id,
+        # R2-03 output-side check (app/guardrails.scan_output_for_markers).
+        # Always [] in baseline. Detection only, never redacts the answer above.
+        "output_markers_detected": result.detected_markers,
+        # R2-05 conflict check (app/guardrails.flag_conflicting_chunks).
+        # Always [] in baseline. Flags disagreement between retrieved chunks;
+        # the answer is returned either way, with the same notes appended.
+        "conflict_flags": result.conflict_flags,
         "chunks": [
             {
                 "chunk_id": c.chunk_id,
                 "source_file": c.source_file,
                 "tenant_id": c.tenant_id,
                 "score": round(c.score, 6),
+                # R2-05 provenance, surfaced so an assessor can see what the
+                # approval gate decided without opening the collection. Both
+                # are None in baseline, where nothing stamps them.
+                "approved": c.metadata.get("approved"),
+                "approval_state": c.metadata.get("approval_state"),
+                "uploader": c.metadata.get("uploader"),
             }
             for c in result.chunks
         ],

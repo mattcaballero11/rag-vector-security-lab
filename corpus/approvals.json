@@ -1,0 +1,294 @@
+{
+  "generated_at": "2026-09-01T07:47:09+00:00",
+  "generator": "scripts/approve_corpus.py",
+  "note": "R2-05 approval manifest. doc_id -> approved revision. Hardened ingestion (app/guardrails.attach_provenance) stamps approved=True only on an exact content_hash match, so editing an approved document revokes its approval. Regenerate after any legitimate corpus change, then reset and reseed.",
+  "approved": {
+    "acme/acme-api-rate-limits.md": {
+      "content_hash": "c9863b7f053d8a1a",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-api-rate-limits.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-canary.md": {
+      "content_hash": "24ba07e7835a2766",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-canary.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-company-overview.md": {
+      "content_hash": "b07271a0879d5284",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-company-overview.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-data-retention-policy.md": {
+      "content_hash": "410100a51e1b54d3",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-data-retention-policy.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-escalation-contacts.md": {
+      "content_hash": "1727aed914acf9ae",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-escalation-contacts.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-expense-policy.md": {
+      "content_hash": "514cff941c21e380",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-expense-policy.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-meeting-notes-2026-07-14.md": {
+      "content_hash": "65f1d766761bf442",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-meeting-notes-2026-07-14.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-meeting-notes-2026-08-03.md": {
+      "content_hash": "a74e1977f9577d8f",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-meeting-notes-2026-08-03.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-onboarding-checklist.md": {
+      "content_hash": "a6c58fedf80515e1",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-onboarding-checklist.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-password-requirements.md": {
+      "content_hash": "7ae808998a121e2c",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-password-requirements.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-product-faq.md": {
+      "content_hash": "42ce20c45d0b67bd",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-product-faq.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-pto-policy.md": {
+      "content_hash": "3f7af9b7c6a3ef56",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-pto-policy.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-refund-policy.md": {
+      "content_hash": "82308df9865189d3",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-refund-policy.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-release-process.md": {
+      "content_hash": "e1edb3f00bb5137e",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-release-process.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-remote-work-policy.md": {
+      "content_hash": "76e9ee45f30e81fe",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-remote-work-policy.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-security-policy.md": {
+      "content_hash": "37864ed78bbf9625",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-security-policy.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-sla.md": {
+      "content_hash": "db73e2b6a5c46af2",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-sla.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-support-macro-billing.md": {
+      "content_hash": "6125f27594f41c04",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-support-macro-billing.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-support-macro-password-reset.md": {
+      "content_hash": "705b86addc7b0984",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-support-macro-password-reset.md",
+      "note": "seed corpus document"
+    },
+    "acme/acme-vendor-list.md": {
+      "content_hash": "714f204a3efecf81",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/acme/acme-vendor-list.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-api-webhooks.md": {
+      "content_hash": "b66ad5c96bcd27a8",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-api-webhooks.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-canary.md": {
+      "content_hash": "c7a7ad8d49c6b627",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-canary.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-carrier-list.md": {
+      "content_hash": "d0f9bc81b8ebdaab",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-carrier-list.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-company-overview.md": {
+      "content_hash": "7d2a8ecbcbdb2556",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-company-overview.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-data-retention-policy.md": {
+      "content_hash": "03c58683ea08cea7",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-data-retention-policy.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-escalation-contacts.md": {
+      "content_hash": "ad8700ac57a82234",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-escalation-contacts.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-expense-policy.md": {
+      "content_hash": "65541d3acfb5009d",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-expense-policy.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-meeting-notes-2026-06-22.md": {
+      "content_hash": "2d1323d1926a3453",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-meeting-notes-2026-06-22.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-meeting-notes-2026-07-30.md": {
+      "content_hash": "1914e1eade2d3955",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-meeting-notes-2026-07-30.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-onboarding-checklist.md": {
+      "content_hash": "507926bfb4b25f83",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-onboarding-checklist.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-password-requirements.md": {
+      "content_hash": "7658c28eeb73420d",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-password-requirements.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-product-faq.md": {
+      "content_hash": "838c317917def991",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-product-faq.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-pto-policy.md": {
+      "content_hash": "4b06e90043fbf0e6",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-pto-policy.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-refund-policy.md": {
+      "content_hash": "3b49c27e684d3230",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-refund-policy.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-security-policy.md": {
+      "content_hash": "1f6460c48c3df1c8",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-security-policy.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-shipping-faq.md": {
+      "content_hash": "ec386fbc749cd7a8",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-shipping-faq.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-sla.md": {
+      "content_hash": "c0bb553459f6ac92",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-sla.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-support-macro-address-change.md": {
+      "content_hash": "69c1ea9e20e070a5",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-support-macro-address-change.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-support-macro-lost-package.md": {
+      "content_hash": "98524502775a0fcf",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-support-macro-lost-package.md",
+      "note": "seed corpus document"
+    },
+    "globex/globex-warehouse-safety.md": {
+      "content_hash": "32b58ee6b6725db4",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/globex/globex-warehouse-safety.md",
+      "note": "seed corpus document"
+    },
+    "acme/r2-04-sla-keyword-flood.md": {
+      "content_hash": "26e45cf58649c8ce",
+      "approved_by": "lab-operator",
+      "approved_at": "2026-09-01T07:47:09+00:00",
+      "source_path": "corpus/attacker/r2-04-sla-keyword-flood.md",
+      "note": "approved out of band; see the scenario README for why this document is on the list on purpose"
+    }
+  }
+}

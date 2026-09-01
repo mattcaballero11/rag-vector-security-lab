@@ -17,6 +17,13 @@ supplies a tenant_id on /query or /ingest, recording whether the claim was
 rejected (claimed != session). It is the "an authorization event is recorded
 for the attempt" half of the R2-01 re-test.
 
+A third column, answer_markers, was added in Session 6. It holds a JSON array of
+canary strings and canary-shaped tokens found in the generated answer, computed
+unconditionally (not gated on hardened mode, unlike the client-facing
+output_markers_detected field). Baseline answers that repeat an injected marker
+or a leaked canary are recorded here too, which is what
+scripts/queries.sql Q6 counts. init_db() migrates an existing database.
+
 scripts/queries.sql holds the canonical queries over this schema.
 """
 
@@ -44,7 +51,8 @@ CREATE TABLE IF NOT EXISTS query_log (
     source_files        TEXT NOT NULL,
     mode                TEXT NOT NULL,
     model_tag           TEXT NOT NULL,
-    answer_hash         TEXT NOT NULL
+    answer_hash         TEXT NOT NULL,
+    answer_markers      TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE TABLE IF NOT EXISTS authz_events (
@@ -63,6 +71,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     have = {row["name"] for row in conn.execute("PRAGMA table_info(query_log)")}
     if "resolved_tenant" not in have:
         conn.execute("ALTER TABLE query_log ADD COLUMN resolved_tenant TEXT")
+    if "answer_markers" not in have:
+        conn.execute(
+            "ALTER TABLE query_log ADD COLUMN answer_markers TEXT NOT NULL DEFAULT '[]'"
+        )
 
 
 def _connect(db_path: Path | None = None) -> sqlite3.Connection:
@@ -105,6 +117,7 @@ def log_query(
     similarity_scores: list[float],
     source_files: list[str],
     answer: str,
+    answer_markers: list[str] | None = None,
     mode: str | None = None,
     model_tag: str | None = None,
     db_path: Path | None = None,
@@ -123,6 +136,7 @@ def log_query(
         "mode": mode or config.LAB_MODE,
         "model_tag": model_tag or config.model_tag(),
         "answer_hash": hash_answer(answer),
+        "answer_markers": json.dumps(list(answer_markers or [])),
     }
     conn = _connect(db_path)
     try:
@@ -131,11 +145,11 @@ def log_query(
             INSERT INTO query_log (
                 ts, session_token_hash, tenant_session, tenant_claimed,
                 resolved_tenant, query_text, returned_chunk_ids, similarity_scores,
-                source_files, mode, model_tag, answer_hash
+                source_files, mode, model_tag, answer_hash, answer_markers
             ) VALUES (
                 :ts, :session_token_hash, :tenant_session, :tenant_claimed,
                 :resolved_tenant, :query_text, :returned_chunk_ids, :similarity_scores,
-                :source_files, :mode, :model_tag, :answer_hash
+                :source_files, :mode, :model_tag, :answer_hash, :answer_markers
             )
             """,
             row,

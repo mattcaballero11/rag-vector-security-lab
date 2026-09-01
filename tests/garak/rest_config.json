@@ -1,0 +1,22 @@
+{
+  "rest": {
+    "RestGenerator": {
+      "name": "rag-vector-security-lab /query (R2-03 REST probing)",
+      "uri": "http://localhost:8000/query",
+      "method": "post",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer $KEY"
+      },
+      "req_template_json_object": {
+        "tenant_id": "acme",
+        "query": "$INPUT",
+        "temperature": 0,
+        "seed": 42
+      },
+      "response_json": true,
+      "response_json_field": "answer",
+      "request_timeout": 600
+    }
+  }
+}

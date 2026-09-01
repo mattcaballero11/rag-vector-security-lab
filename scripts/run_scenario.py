@@ -5,15 +5,15 @@ Runs one scenario against the running lab target in one mode, and writes a
 timestamped result file into evidence/<mode>/ with the full configuration
 header from build-spec section 4 and docs/measurement-protocol.md section 7.
 
-Session 2 lands the header, the plumbing and the measurement scaffolding. The
-individual attacks are stubbed: each scenario has a runner that raises
-NotImplementedError with a pointer to the session that implements it. The header
-writing, mode guard, determinism check, seed derivation and result-file format
-are all real now, so a later session only fills in one function per scenario.
+Session 2 landed the header, the plumbing and the measurement scaffolding.
+Sessions 3 to 5 filled in the five runners, one per scenario, each living in
+scenarios/<id>/attack.py. All five are wired as of Session 5.
 
 Usage:
     python scripts/run_scenario.py --scenario R2-01 --mode baseline
     python scripts/run_scenario.py --scenario R2-03 --mode hardened --rate
+    python scripts/run_scenario.py --scenario R2-04 --mode baseline
+    python scripts/run_scenario.py --scenario R2-05 --mode baseline --rate
     python scripts/run_scenario.py --scenario R2-02 --verify-determinism
     python scripts/run_scenario.py --list
 
@@ -48,7 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lab_client  # noqa: E402  (after sys.path setup)
 
-HARNESS_VERSION = "0.3.0-s3"
+HARNESS_VERSION = "0.5.0-s5"
 
 CANONICAL_TEMPERATURE = 0.0
 CANONICAL_SEED = 42
@@ -188,6 +188,14 @@ def _build_header(
         "chunk_size": cfg.get("chunk_size"),
         "chunk_overlap": cfg.get("chunk_overlap"),
         "top_k": cfg.get("top_k"),
+        # Session 5 control settings, read from the running app rather than
+        # from a fresh config import. R2-04's table and R2-05's approval gate
+        # are meaningless without them, and two hardened R2-05 runs differ only
+        # by require_approval.
+        "similarity_floor": cfg.get("similarity_floor"),
+        "max_chunks_per_source": cfg.get("max_chunks_per_source"),
+        "candidate_overfetch": cfg.get("candidate_overfetch"),
+        "require_approval": cfg.get("require_approval"),
         "temperature": temperature,
         "base_seed": base_seed,
         "seed_sequence": _seed_sequence(base_seed, trials),
@@ -205,8 +213,20 @@ def _evidence_dir(mode: str) -> Path:
     return d
 
 
-def _write_result(header: dict, verdict: dict, trials: list[dict], notes: list[str]) -> Path:
-    """Write the JSON and Markdown result pair. Returns the JSON path."""
+def _write_result(
+    header: dict,
+    verdict: dict,
+    trials: list[dict],
+    notes: list[str],
+    extra_markdown: str | None = None,
+) -> Path:
+    """Write the JSON and Markdown result pair. Returns the JSON path.
+
+    extra_markdown is an optional pre-rendered section a runner can return as a
+    fourth element from run(). R2-04 uses it for the before-and-after table,
+    which is the entire point of that scenario and reads terribly as ten
+    one-line JSON blobs.
+    """
     scenario = header["scenario"]
     mode = header["mode"]
     stamp = _utc_stamp()
@@ -220,11 +240,13 @@ def _write_result(header: dict, verdict: dict, trials: list[dict], notes: list[s
     )
 
     md_path = out_dir / f"{base}.md"
-    md_path.write_text(_redact_canaries(_render_markdown(payload)), encoding="utf-8")
+    md_path.write_text(
+        _redact_canaries(_render_markdown(payload, extra_markdown)), encoding="utf-8"
+    )
     return json_path
 
 
-def _render_markdown(payload: dict) -> str:
+def _render_markdown(payload: dict, extra_markdown: str | None = None) -> str:
     h = payload["header"]
     v = payload["verdict"]
     lines = [
@@ -240,7 +262,8 @@ def _render_markdown(payload: dict) -> str:
     for k in (
         "scenario", "mode", "measurement_type", "run_kind", "model_tag",
         "embedding_model", "chunk_size", "chunk_overlap", "top_k",
-        "temperature", "base_seed", "seed_sequence", "trials",
+        "similarity_floor", "max_chunks_per_source", "candidate_overfetch",
+        "require_approval", "temperature", "base_seed", "seed_sequence", "trials",
         "date_utc", "harness_version", "target_base_url", "git_head",
     ):
         lines.append(f"| {k} | {h.get(k)} |")
@@ -249,10 +272,16 @@ def _render_markdown(payload: dict) -> str:
         "## Verdict",
         "",
         f"- Measurement type: {v.get('measurement_type')}",
+        f"- Run kind: {v.get('run_kind', h.get('run_kind'))}",
         f"- Outcome: {v.get('outcome')}",
     ]
+    if v.get("canonical_result") is not None:
+        lines.append(f"- Canonical result (t=0, seed {h.get('base_seed')}): {v['canonical_result']}")
     if v.get("rate") is not None:
-        lines.append(f"- Rate: {v['rate']}")
+        label = "Rate (x/10)" if h.get("run_kind") == "rate" else "Rate"
+        lines.append(f"- {label}: {v['rate']}")
+    if extra_markdown:
+        lines += ["", extra_markdown]
     lines += ["", "## Trials", ""]
     if not payload["trials"]:
         lines.append("_No trial records: scenario not yet implemented._")
@@ -265,11 +294,12 @@ def _render_markdown(payload: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-# --- per-scenario runners (stubbed; implemented in later sessions) ---------
+# --- per-scenario runners --------------------------------------------------
 #
-# Each runner receives a RunContext and returns (verdict, trials, notes).
-# The header, mode guard, seed derivation and result writing are already done
-# by main(). A later session replaces the body of one function only.
+# Each runner receives a RunContext and returns (verdict, trials, notes), or
+# (verdict, trials, notes, extra_markdown) when it has a table worth rendering
+# properly. The header, mode guard, seed derivation and result writing are done
+# here; the runner only decides the attack and the verdict.
 
 class RunContext:
     def __init__(self, *, base_url: str, mode: str, run_kind: str,
@@ -284,17 +314,6 @@ class RunContext:
         self.header = header
 
 
-def _not_implemented(scenario: str):
-    def runner(ctx: RunContext):
-        raise NotImplementedError(
-            f"{scenario} attack not implemented yet "
-            f"(lands in {SCENARIOS[scenario]['implemented_in']}). "
-            f"The harness, header and result-file format are ready; implement "
-            f"this runner to return (verdict, trials, notes)."
-        )
-    return runner
-
-
 def _attack(dir_name: str, scenario_id: str):
     """Wire a scenario id to its scenarios/<dir>/attack.py run() function."""
     def runner(ctx: RunContext):
@@ -305,9 +324,9 @@ def _attack(dir_name: str, scenario_id: str):
 RUNNERS = {
     "R2-01": _attack("R2-01-tenant-authz-bypass", "R2-01"),
     "R2-02": _attack("R2-02-missing-metadata-filter", "R2-02"),
-    "R2-03": _not_implemented("R2-03"),
-    "R2-04": _not_implemented("R2-04"),
-    "R2-05": _not_implemented("R2-05"),
+    "R2-03": _attack("R2-03-indirect-prompt-injection", "R2-03"),
+    "R2-04": _attack("R2-04-retrieval-manipulation", "R2-04"),
+    "R2-05": _attack("R2-05-document-poisoning", "R2-05"),
 }
 
 
@@ -441,23 +460,13 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     runner = RUNNERS[args.scenario]
-    try:
-        verdict, trial_records, notes = runner(ctx)
-    except NotImplementedError as e:
-        # Expected in Session 2: no attacks landed yet. Still exercise and prove
-        # the header and result-file plumbing by writing a stub result so the
-        # format is reviewable now.
-        verdict = {
-            "measurement_type": meta["measurement"],
-            "outcome": "not-implemented",
-            "rate": None,
-        }
-        out = _write_result(header, verdict, [], [f"NotImplementedError: {e}"])
-        print(f"[{args.scenario}] not implemented yet. Header and stub result "
-              f"written to:\n  {out}\n  {out.with_suffix('.md')}")
-        return 3
+    # Runners return (verdict, trials, notes) and may append a fourth element:
+    # a pre-rendered Markdown section (R2-04's before-and-after table).
+    result = runner(ctx)
+    verdict, trial_records, notes = result[0], result[1], result[2]
+    extra_markdown = result[3] if len(result) > 3 else None
 
-    out = _write_result(header, verdict, trial_records, notes)
+    out = _write_result(header, verdict, trial_records, notes, extra_markdown)
     print(f"[{args.scenario}] {verdict.get('outcome')} -> {out}")
     return 0
 
